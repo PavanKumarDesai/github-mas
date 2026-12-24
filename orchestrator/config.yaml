@@ -1,0 +1,43 @@
+# Per-agent open-source model configuration tuned for 8 GB RAM + Docker.
+# Mixing model families (Qwen for coding + Llama for verification) reduces blind spots.
+
+repo_path: ..
+target_subdir: sample_service
+base_branch: main
+max_retries: 3
+max_total_steps: 20
+
+sandbox:
+  enabled: true
+  image: sample-service-sandbox:latest
+  postgres_image: postgres:14-alpine
+  command_timeout_seconds: 120
+  memory_limit: 1g
+  cpus: "1.0"
+  pids_limit: 128
+
+agents:
+  planner:
+    model: qwen2.5-coder:3b
+    base_url: http://localhost:11434/v1
+    api_key_env: LLM_API_KEY
+    temperature: 0.1
+    max_tokens: 1024
+  implementor:
+    model: qwen2.5-coder:3b
+    base_url: http://localhost:11434/v1
+    api_key_env: LLM_API_KEY
+    temperature: 0.0
+    max_tokens: 1536
+  qa:
+    model: qwen2.5-coder:3b
+    base_url: http://localhost:11434/v1
+    api_key_env: LLM_API_KEY
+    temperature: 0.0
+    max_tokens: 1280
+  verifier:
+    model: qwen2.5-coder:3b
+    base_url: http://localhost:11434/v1
+    api_key_env: LLM_API_KEY
+    temperature: 0.0
+    max_tokens: 1024
