@@ -32,6 +32,7 @@ def build_chat_model(cfg: AgentModelConfig, schema: type[BaseModel] | None = Non
         api_key=cfg.resolve_api_key(),
         temperature=cfg.temperature,
         max_tokens=cfg.max_tokens,
+        frequency_penalty=0.3,
         timeout=120.0,
         max_retries=0,
         model_kwargs={"response_format": response_format},
