@@ -41,28 +41,33 @@ def list_items(
         stmt = stmt.where(Item.name.ilike(f'%{q}%'))
     return list(db.scalars(stmt).all())
 
+@app.get("/items/count")
+def get_items_count(db: Session = Depends(get_db)) -> dict[str, int]:
+    count = db.query(Item).count()
+    return {"count": count}
+
 @app.get("/items/{item_id}", response_model=ItemRead)
 def get_item(item_id: int, db: Session = Depends(get_db)) -> Item:
-    item = db.get(Item, item_id)
+    item = db.query(Item).filter(Item.id == item_id).first()
     if item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+        raise HTTPException(status_code=404, detail="Item not found")
     return item
 
 @app.patch("/items/{item_id}", response_model=ItemRead)
 def update_item(item_id: int, payload: ItemUpdate, db: Session = Depends(get_db)) -> Item:
-    item = db.get(Item, item_id)
+    item = db.query(Item).filter(Item.id == item_id).first()
     if item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
-    for field, value in payload.model_dump(exclude_unset=True).items():
-        setattr(item, field, value)
+        raise HTTPException(status_code=404, detail="Item not found")
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        setattr(item, key, value)
     db.commit()
     db.refresh(item)
     return item
 
 @app.delete("/items/{item_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_item(item_id: int, db: Session = Depends(get_db)) -> None:
-    item = db.get(Item, item_id)
+    item = db.query(Item).filter(Item.id == item_id).first()
     if item is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Item not found")
+        raise HTTPException(status_code=404, detail="Item not found")
     db.delete(item)
     db.commit()

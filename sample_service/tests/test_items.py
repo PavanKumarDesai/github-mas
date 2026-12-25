@@ -47,3 +47,10 @@ def test_update_and_delete_item(client: TestClient):
 
     missing = client.get(f"/items/{item_id}")
     assert missing.status_code == 404
+
+
+def test_get_items_count(client: TestClient):
+    client.post("/items", json={"name": "Widget", "price_cents": 100})
+    res = client.get("/items/count")
+    assert res.status_code == 200
+    assert res.json() == {'count': 1}
