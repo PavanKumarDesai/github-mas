@@ -18,26 +18,26 @@ sandbox:
 
 agents:
   planner:
-    model: qwen2.5-coder:3b
-    base_url: http://localhost:11434/v1
+    model: qwen2.5-coder:14b
+    base_url: http://localhost:11435/v1
     api_key_env: LLM_API_KEY
     temperature: 0.1
-    max_tokens: 1024
+    max_tokens: 2048
   implementor:
-    model: qwen2.5-coder:3b
-    base_url: http://localhost:11434/v1
+    model: qwen2.5-coder:14b
+    base_url: http://localhost:11435/v1
+    api_key_env: LLM_API_KEY
+    temperature: 0.0
+    max_tokens: 4096
+  qa:
+    model: codestral:22b
+    base_url: http://localhost:11435/v1
+    api_key_env: LLM_API_KEY
+    temperature: 0.0
+    max_tokens: 2048
+  verifier:
+    model: mistral-nemo:12b
+    base_url: http://localhost:11435/v1
     api_key_env: LLM_API_KEY
     temperature: 0.0
     max_tokens: 1536
-  qa:
-    model: qwen2.5-coder:3b
-    base_url: http://localhost:11434/v1
-    api_key_env: LLM_API_KEY
-    temperature: 0.0
-    max_tokens: 1280
-  verifier:
-    model: qwen2.5-coder:3b
-    base_url: http://localhost:11434/v1
-    api_key_env: LLM_API_KEY
-    temperature: 0.0
-    max_tokens: 1024

@@ -56,6 +56,55 @@ def count_test_functions(source: str, filename: str = "<test>") -> int:
     )
 
 
+def append_new_tests(existing_source: str, new_source: str) -> str:
+    """Append new `test_*` functions from `new_source` into `existing_source`.
+
+    Pre-existing test functions are never deleted or modified, and duplicate
+    import lines are skipped.
+    """
+    existing_tree = ast.parse(existing_source)
+    new_tree = ast.parse(new_source)
+
+    existing_lines = existing_source.splitlines()
+    new_lines = new_source.splitlines()
+
+    existing_imports = {
+        ast.get_source_segment(existing_source, node).strip()
+        for node in existing_tree.body
+        if isinstance(node, (ast.Import, ast.ImportFrom))
+    }
+    existing_test_names = {
+        node.name
+        for node in existing_tree.body
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+    }
+
+    missing_imports: list[str] = []
+    new_functions: list[str] = []
+    for node in new_tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            stmt = (ast.get_source_segment(new_source, node) or "").strip()
+            if stmt and stmt not in existing_imports:
+                missing_imports.append(stmt)
+                existing_imports.add(stmt)
+        elif isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+            if node.name not in existing_test_names:
+                func_src = "\n".join(new_lines[node.lineno - 1 : node.end_lineno])
+                new_functions.append(func_src)
+                existing_test_names.add(node.name)
+
+    parts: list[str] = []
+    if missing_imports:
+        parts.extend(missing_imports)
+        parts.append("")
+    parts.append("\n".join(existing_lines).rstrip())
+    for func_src in new_functions:
+        parts.append("")
+        parts.append("")
+        parts.append(func_src)
+    return "\n".join(parts) + "\n"
+
+
 def is_qa_test_error(stdout: str, stderr: str, qa_test_files: list[str]) -> bool:
     """Detect pytest collection/setup/fixture errors inside QA's own test files.
 
@@ -98,25 +147,26 @@ def run_qa(
     summary = "Re-ran locked QA test suite against updated implementation."
 
     if not qa_tests_written:
-        # Write tests once per plan cycle, strictly from the plan (not the implementation diff).
-        existing_tests = {
+        # Write tests once per plan cycle, strictly from the plan, and APPEND them to
+        # an existing test file so pre-existing tests are never deleted or overwritten.
+        existing_tests = sorted(
             p
             for p in repo.list_files()
-            if p.startswith("tests/") and p.endswith(".py") and p not in qa_test_files
-        }
+            if p.startswith("tests/") and p.endswith(".py") and Path(p).name != "conftest.py"
+        )
+        default_target = existing_tests[0] if existing_tests else "tests/test_items.py"
         user_prompt = (
             f"Request:\n{state['request']}\n\n"
             f"Plan summary: {state.get('plan', {}).get('summary', '')}\n"
             f"Proposed solution: {state.get('plan', {}).get('proposed_solution', '')}\n"
             f"Acceptance criteria:\n{json.dumps(state.get('plan', {}).get('acceptance_criteria', []), indent=2)}\n\n"
-            f"Existing test files (do NOT overwrite): {sorted(existing_tests)}\n"
-            "Write a single new file `tests/test_mas_qa.py` using the `client: TestClient` fixture from `tests/conftest.py`."
+            f"Target test file: `{default_target}` (new tests will be appended automatically — return ONLY your new `def test_*` functions and needed imports)."
         )
         qa_test_feedback = state.get("qa_test_feedback", "").strip()
         if qa_test_feedback:
             user_prompt += (
-                f"\n\nYour previous `tests/test_mas_qa.py` had a TEST-CODE error (not a production bug). "
-                f"Fix it:\n{qa_test_feedback}"
+                f"\n\nYour previous tests had a TEST-CODE error (not a production bug). "
+                f"Fix them:\n{qa_test_feedback}"
             )
 
         print(f"[qa] drafting locked tests from plan via {cfg.model}...", flush=True)
@@ -131,9 +181,7 @@ def run_qa(
         summary = draft.summary
 
         for edit in draft.test_edits:
-            target_path = edit.path
-            if not target_path.startswith("tests/") or target_path in existing_tests:
-                target_path = "tests/test_mas_qa.py"
+            target_path = edit.path if edit.path in existing_tests else default_target
             cleaned = strip_code_fences(edit.content)
             try:
                 num_tests = count_test_functions(cleaned, filename=target_path)
@@ -150,15 +198,21 @@ def run_qa(
                     f"QA generated {target_path} with {num_tests} `def test_*` functions (maximum is {MAX_QA_TESTS})."
                 )
                 continue
-            repo.write_file(target_path, cleaned)
-            applied_edits.append(FileEdit(path=target_path, content=cleaned))
+            # Append into existing test file so older tests are never removed.
+            if (workspace / target_path).exists():
+                existing_src = repo.read_file(target_path)
+                final_src = append_new_tests(existing_src, cleaned)
+            else:
+                final_src = cleaned
+            repo.write_file(target_path, final_src)
+            applied_edits.append(FileEdit(path=target_path, content=final_src))
             if target_path not in qa_test_files:
                 qa_test_files.append(target_path)
             store.record_tool_call(
                 state["run_id"],
                 "qa",
-                "write_test_file",
-                {"path": target_path, "bytes": len(cleaned.encode("utf-8"))},
+                "append_test_file",
+                {"path": target_path, "added_tests": num_tests, "bytes": len(final_src.encode("utf-8"))},
                 exit_code=0,
             )
 
