@@ -8,6 +8,9 @@ from app.db import Base, engine, get_db
 from app.models import Item
 from app.schemas import ItemCreate, ItemRead, ItemUpdate
 
+def count_items(db: Session) -> int:
+    return db.query(Item).count()
+
 @asynccontextmanager
 async def lifespan(_: FastAPI):
     Base.metadata.create_all(bind=engine)
@@ -19,6 +22,10 @@ app = FastAPI(title="Sample Items Service", version="0.1.0", lifespan=lifespan)
 def health(db: Session = Depends(get_db)) -> dict[str, str]:
     db.execute(text("SELECT 1"))
     return {"status": "ok"}
+
+@app.get("/items/count")
+def get_item_count(db: Session = Depends(get_db)) -> dict[str, int]:
+    return {"count": count_items(db)}
 
 @app.post("/items", response_model=ItemRead, status_code=status.HTTP_201_CREATED)
 def create_item(payload: ItemCreate, db: Session = Depends(get_db)) -> Item:
